@@ -74,7 +74,15 @@ public enum CrashReporter {
         let task = URLSession.shared.uploadTask(with: request, from: data) { _, response, error in
             guard error == nil,
                   let http = response as? HTTPURLResponse,
-                  (200..<300).contains(http.statusCode) else { return }
+                  (200..<300).contains(http.statusCode) else {
+                // Surface the failure in the local log rather than dropping it
+                // silently — otherwise crash telemetry loss goes unnoticed.
+                let status = (response as? HTTPURLResponse)?.statusCode
+                let reason = error?.localizedDescription
+                    ?? "HTTP \(status.map(String.init) ?? "unknown")"
+                Log.error("crash report upload failed for \(name): \(reason)", category: .app)
+                return
+            }
             Task { @MainActor in onSent(name) }
         }
         task.resume()
